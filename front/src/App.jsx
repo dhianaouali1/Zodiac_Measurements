@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Auth from './pages/Auth';
-import TestDashboard from './pages/employe/TestDashboard';
+import TableauBateaux from './pages/employe/Bateaux';
 import AdminDash from './pages/admin/adminDash';
 import axios from 'axios';
 
@@ -44,7 +44,7 @@ useEffect(() => {
       <Routes>
         <Route path="/" element={<Auth />} />
         <Route path="/admin/*" element={<AdminDash session={session} />} />
-        <Route path="/employe/test" element={<TestDashboard />} />
+        <Route path="/employe/" element={<TableauBateaux />} />
       </Routes>
   );
 }
