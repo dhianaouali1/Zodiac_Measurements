@@ -19,7 +19,8 @@ async function createAdmin (){
         const hashedPassword = await bcrypt.hash("admin123",10)
 
         const adminUser = new User ({
-            nom : "Admin Principal",
+            nom : "Admin",
+            prenom : "Principal",
             email: emailAdmin,
             motDePasse: hashedPassword,
             role: "admin"
@@ -31,7 +32,7 @@ async function createAdmin (){
         process.exit(0)
     } catch (error){
         console.error("Erreur lors de la création du compte admin :", error)
-        proccess.exit(1)
+        process.exit(1)
     }
 }
 

@@ -13,6 +13,7 @@ const BoatManagement = () => {
     type: '',
     numPoints: '',
     points_a_tester: [],
+    valeurs_reference: [],
   });
   const [isEdit, setIsEdit] = React.useState(false);
   const [currentBoatId, setCurrentBoatId] = React.useState(null);
@@ -22,7 +23,7 @@ const BoatManagement = () => {
 
   const fetchBoats = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/boats');
+      const response = await fetch('http://localhost:5000/api/boats/get');
       const data = await response.json();
       setBoats(data);
     } catch (err) {
@@ -37,12 +38,14 @@ const BoatManagement = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+
     if (name === 'numPoints') {
       const num = parseInt(value) || 0;
       setFormData((prev) => ({
         ...prev,
         numPoints: value,
-        points_a_tester: Array(num).fill('').slice(0, num),
+        points_a_tester: Array(num).fill(''),
+        valeurs_reference: Array.from({ length: num }, () => ({ min: '', max: '' }))
       }));
     } else if (name.startsWith('point-')) {
       const index = parseInt(name.split('-')[1]);
@@ -51,14 +54,29 @@ const BoatManagement = () => {
         newPoints[index] = value;
         return { ...prev, points_a_tester: newPoints };
       });
+    } else if (name.startsWith('min-')) {
+      const index = parseInt(name.split('-')[1]);
+      setFormData((prev) => {
+        const newValues = [...prev.valeurs_reference];
+        newValues[index] = { ...newValues[index], min: value };
+        return { ...prev, valeurs_reference: newValues };
+      });
+    } else if (name.startsWith('max-')) {
+      const index = parseInt(name.split('-')[1]);
+      setFormData((prev) => {
+        const newValues = [...prev.valeurs_reference];
+        newValues[index] = { ...newValues[index], max: value };
+        return { ...prev, valeurs_reference: newValues };
+      });
     } else {
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
   };
 
+
   const handleDialogOpen = () => {
     setIsEdit(false);
-    setFormData({ nom: '', type: '', numPoints: '', points_a_tester: [] });
+    setFormData({ nom: '', type: '', numPoints: '', points_a_tester: [], valeurs_reference: [] });
     setDialogOpen(true);
   };
 
@@ -70,13 +88,14 @@ const BoatManagement = () => {
       type: boat.type,
       numPoints: boat.nombre_points_a_tester.toString(),
       points_a_tester: boat.points_a_tester,
+      valeurs_reference: boat.valeurs_reference || [],
     });
     setDialogOpen(true);
   };
 
   const handleDelete = async (boatId) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/boats/${boatId}`, {
+      const response = await fetch(`http://localhost:5000/api/boats/delete/${boatId}`, {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error('Erreur suppression');
@@ -90,17 +109,48 @@ const BoatManagement = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (
+      formData.valeurs_reference.some(
+        (v) =>
+          v.min === '' ||
+          v.max === '' ||
+          isNaN(v.min) ||
+          isNaN(v.max)
+      )
+    ) {
+      setError("Toutes les valeurs min/max doivent être des nombres valides");
+      return;
+    }
+
+    // Vérif : min < max
+    if (
+      formData.valeurs_reference.some(
+        (v) => Number(v.min) >= Number(v.max)
+      )
+    ) {
+      setError("Chaque valeur minimale doit être strictement inférieure à la valeur maximale");
+      return;
+    }
+
     try {
-      const points_a_tester = formData.points_a_tester.filter((point) => point.trim() !== '');
+      const points_a_tester = formData.points_a_tester.filter(
+        (point) => point.trim() !== ''
+      );
+
       const boatData = {
         nom: formData.nom,
         type: formData.type,
         nombre_points_a_tester: points_a_tester.length,
         points_a_tester,
+        valeurs_reference: formData.valeurs_reference
+          .slice(0, points_a_tester.length)
+          .map((v) => ({ min: Number(v.min), max: Number(v.max) })),
       };
+
       const url = isEdit
-        ? `http://localhost:5000/api/boats/${currentBoatId}`
-        : 'http://localhost:5000/api/boats';
+        ? `http://localhost:5000/api/boats/update/${currentBoatId}`
+        : 'http://localhost:5000/api/boats/add';
 
       const method = isEdit ? 'PUT' : 'POST';
 
@@ -215,14 +265,29 @@ const BoatManagement = () => {
             required
           />
           {formData.points_a_tester.map((point, index) => (
-            <TextField
-              key={index}
-              label={`Nom du point ${index + 1}`}
-              name={`point-${index}`}
-              value={point}
-              onChange={handleInputChange}
-              required
-            />
+            <React.Fragment key={index}>
+              <TextField
+                label={`Nom du point ${index + 1}`}
+                name={`point-${index}`}
+                value={point}
+                onChange={handleInputChange}
+                required
+              />
+              <TextField
+                label={`Valeur min du point ${index + 1}`}
+                name={`min-${index}`}
+                value={formData.valeurs_reference[index]?.min || ''}
+                onChange={handleInputChange}
+                required
+              />
+              <TextField
+                label={`Valeur max du point ${index + 1}`}
+                name={`max-${index}`}
+                value={formData.valeurs_reference[index]?.max || ''}
+                onChange={handleInputChange}
+                required
+              />
+            </React.Fragment>
           ))}
         </DialogContent>
         <DialogActions>

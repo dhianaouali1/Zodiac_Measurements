@@ -22,7 +22,7 @@ const UserManagement = () => {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('http://localhost:5000/api/users');
+      const response = await fetch('http://localhost:5000/api/users/list');
       const data = await response.json();
       setUsers(data);
     } catch (err) {
@@ -61,7 +61,7 @@ const UserManagement = () => {
 
   const handleDelete = async (userId) => {
     try {
-      const response = await fetch(`http://localhost:5000/api/users/${userId}`, {
+      const response = await fetch(`http://localhost:5000/api/users/delete/${userId}`, {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error('Erreur suppression');
@@ -77,8 +77,8 @@ const UserManagement = () => {
     e.preventDefault();
     try {
       const url = isEdit
-        ? `http://localhost:5000/api/users/${currentUserId}`
-        : 'http://localhost:5000/api/addUser';
+      ? `http://localhost:5000/api/users/edit/${currentUserId}`
+      : 'http://localhost:5000/api/users/add';
 
       const method = isEdit ? 'PUT' : 'POST';
 

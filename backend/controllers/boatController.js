@@ -2,7 +2,7 @@ const Boat = require("../models/Boat");
 
 exports.getAllBoats = async (req, res) => {
   try {
-    const boats = await Boats.find();
+    const boats = await Boat.find();
     res.status(200).json(boats);
   } catch (error) {
     console.error("Erreur récupération bateaux:", error);
@@ -11,7 +11,7 @@ exports.getAllBoats = async (req, res) => {
 };
 
 exports.addBoat = async (req, res) => {
-  const { nom, type, nombre_points_a_tester, points_a_tester } = req.body;
+  const { nom, type, nombre_points_a_tester, points_a_tester, valeurs_reference } = req.body;
 
   if (!nom || !type || !nombre_points_a_tester || !points_a_tester || !Array.isArray(points_a_tester)) {
     return res.status(400).json({ message: "Tous les champs sont requis et points_a_tester doit être un tableau." });
@@ -21,12 +21,17 @@ exports.addBoat = async (req, res) => {
     return res.status(400).json({ message: "Le nombre de points à tester ne correspond pas à la longueur du tableau." });
   }
 
+  if (!valeurs_reference || !Array.isArray(valeurs_reference) || valeurs_reference.length !== points_a_tester.length) {
+  return res.status(400).json({ message: "valeurs_reference doit être un tableau de la même longueur que points_a_tester." });
+  }
+
   try {
-    const newBoat = new Boats({
+    const newBoat = new Boat({
       nom,
       type,
       nombre_points_a_tester,
       points_a_tester,
+      valeurs_reference
     });
 
     await newBoat.save();
@@ -38,7 +43,7 @@ exports.addBoat = async (req, res) => {
 };
 
 exports.updateBoat = async (req, res) => {
-  const { nom, type, nombre_points_a_tester, points_a_tester } = req.body;
+  const { nom, type, nombre_points_a_tester, points_a_tester, valeurs_reference } = req.body;
 
   if (!nom || !type || !nombre_points_a_tester || !points_a_tester || !Array.isArray(points_a_tester)) {
     return res.status(400).json({ message: "Tous les champs sont requis et points_a_tester doit être un tableau." });
@@ -48,10 +53,14 @@ exports.updateBoat = async (req, res) => {
     return res.status(400).json({ message: "Le nombre de points à tester ne correspond pas à la longueur du tableau." });
   }
 
+  if (!valeurs_reference || !Array.isArray(valeurs_reference) || valeurs_reference.length !== points_a_tester.length) {
+  return res.status(400).json({ message: "valeurs_reference doit être un tableau de la même longueur que points_a_tester." });
+  }
+
   try {
-    const updatedBoat = await Boats.findByIdAndUpdate(
+    const updatedBoat = await Boat.findByIdAndUpdate(
       req.params.id,
-      { nom, type, nombre_points_a_tester, points_a_tester },
+      { nom, type, nombre_points_a_tester, points_a_tester, valeurs_reference },
       { new: true, runValidators: true }
     );
 
@@ -68,13 +77,26 @@ exports.updateBoat = async (req, res) => {
 
 exports.deleteBoat = async (req, res) => {
   try {
-    const boat = await Boats.findByIdAndDelete(req.params.id);
+    const boat = await Boat.findByIdAndDelete(req.params.id);
     if (!boat) {
       return res.status(404).json({ message: "Bateau non trouvé." });
     }
     res.status(200).json({ message: "Bateau supprimé avec succès." });
   } catch (error) {
     console.error("Erreur lors de la suppression du bateau:", error);
+    res.status(500).json({ message: "Erreur serveur." });
+  }
+};
+
+exports.getBoatById = async (req, res) => {
+  try {
+    const boat = await Boat.findById(req.params.id);
+    if (!boat) {
+      return res.status(404).json({ message: "Bateau non trouvé." });
+    }
+    res.status(200).json(boat);
+  } catch (error) {
+    console.error("Erreur récupération bateau:", error);
     res.status(500).json({ message: "Erreur serveur." });
   }
 };

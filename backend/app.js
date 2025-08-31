@@ -1,71 +1,49 @@
 const express = require("express");
-const app = express();
+const cors = require("cors");
 const authRoutes = require("./routes/authRoutes");
 const userRoutes = require("./routes/userRoutes");   
 const boatRoutes = require("./routes/boatRoutes"); 
+const testRoutes = require('./routes/testRoutes');
 require("dotenv").config();
 
-// IMPORTANT: Parse JSON body FIRST, before any other middleware
+const app = express();
+
+// 1. Middleware JSON
 app.use(express.json());
 
-// 1. First completely reset ALL headers
+// 2. Middleware CORS
+const allowedOrigins = ["http://localhost:5173", "http://localhost:5174"];
+app.use(cors({
+  origin: function(origin, callback) {
+    // allow requests with no origin (like mobile apps or curl requests)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    } else {
+      return callback(new Error("CORS policy: Origin not allowed"));
+    }
+  },
+  methods: ["GET","POST","PUT","DELETE","OPTIONS"],
+  allowedHeaders: ["Content-Type","Authorization"],
+  credentials: true
+}));
+
+// 3. Debug middleware (optionnel)
 app.use((req, res, next) => {
-  // Remove all CORS-related headers
-  const corsHeaders = [
-    'Access-Control-Allow-Origin',
-    'Access-Control-Allow-Methods',
-    'Access-Control-Allow-Headers',
-    'Access-Control-Allow-Credentials'
-  ];
-  
-  corsHeaders.forEach(header => res.removeHeader(header));
-  next();
-});
-
-// 2. Apply strict CORS policy
-app.use((req, res, next) => {
-  const allowedOrigins = new Set([
-    "http://localhost:5173",
-    "http://localhost:5174"
-  ]);
-
-  const origin = req.headers.origin;
-  
-  if (allowedOrigins.has(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-  }
-
-  // Handle preflight requests
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
-  next();
-});
-
-// 3. Debug middleware (now req.body will be available)
-app.use((req, res, next) => {
-  console.log('\n===== Incoming Request =====');
-  console.log('Method:', req.method);
-  console.log('Origin:', req.headers.origin);
-  console.log('Path:', req.path);
-  console.log('Body:', req.body); // This will now show the parsed body
-  
+  console.log(`\n===== ${req.method} ${req.path} =====`);
+  console.log("Origin:", req.headers.origin);
+  console.log("Body:", req.body);
   res.on('finish', () => {
-    console.log('\n===== Response Headers =====');
-    console.log('Access-Control-Allow-Origin:', res.getHeader('Access-Control-Allow-Origin'));
-    console.log('Status Code:', res.statusCode);
+    console.log("Status Code:", res.statusCode);
+    console.log("Access-Control-Allow-Origin:", res.getHeader('Access-Control-Allow-Origin'));
   });
-  
   next();
 });
 
+// 4. Routes
 app.use("/api/auth", authRoutes);   
 app.use("/api/users", userRoutes);  
-app.use("/api/boats", boatRoutes);  
-
+app.use("/api/boats", boatRoutes); 
+app.use('/api/tests', testRoutes); 
 
 module.exports = app;

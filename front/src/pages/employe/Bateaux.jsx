@@ -31,7 +31,11 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import CheckIcon from '@mui/icons-material/Check';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import ConfigurationTestModal from "./ConfigurationTest"
+import Box from '@mui/material/Box';
+import Alert from '@mui/material/Alert';
+import ConfigurationTestModal from "./ConfigurationTest";
+import SimpleAppBar from '../layouts/AppBar';
+import { authService } from '../../services/authService';
 
 const DENISTY_OPTIONS = [
   { label: 'Compact density', value: 'compact' },
@@ -56,7 +60,6 @@ const getInitialSettings = () => {
   }
 };
 
-
 const StyledQuickFilter = styled(QuickFilter)({
   display: 'grid',
   alignItems: 'center',
@@ -80,15 +83,6 @@ const StyledTextField = styled(TextField)(({ theme, ownerState }) => ({
   transition: theme.transitions.create(['width', 'opacity']),
 }));
 
-const initialRows = [
-  { id: 1, numeroSerie: 'BS-001', modele: 'Explorer 3000', date: '2025-08-01', statut: 'À tester' },
-  { id: 2, numeroSerie: 'BS-002', modele: 'Voyager 200', date: '2025-08-02', statut: 'À tester' },
-  { id: 3, numeroSerie: 'BS-003', modele: 'Navigator X', date: '2025-08-03', statut: 'À tester' },
-  { id: 4, numeroSerie: 'BS-004', modele: 'Cruiser 1000', date: '2025-08-04', statut: 'À tester' },
-];
-
-
-
 function CustomToolbar({ settings, onSettingsChange }) {
   const [exportMenuOpen, setExportMenuOpen] = React.useState(false);
   const exportMenuTriggerRef = React.useRef(null);
@@ -97,10 +91,6 @@ function CustomToolbar({ settings, onSettingsChange }) {
 
   return (
     <Toolbar>
-      <Typography fontWeight="medium" sx={{ flex: 1, mx: 0.5 }}>
-        Liste des bateaux à tester
-      </Typography>
-
       <Tooltip title="Colonnes">
         <ColumnsPanelTrigger render={<ToolbarButton />}>
           <ViewColumnIcon fontSize="small" />
@@ -154,7 +144,7 @@ function CustomToolbar({ settings, onSettingsChange }) {
         </ExportCsv>
       </Menu>
 
-            <Tooltip title="Paramètres">
+      <Tooltip title="Paramètres">
         <ToolbarButton
           ref={settingsMenuTriggerRef}
           id="settings-menu-trigger"
@@ -228,6 +218,8 @@ function CustomToolbar({ settings, onSettingsChange }) {
         </MenuItem>
       </Menu>
 
+      <Box sx={{ flex: 1 }} />
+
       <StyledQuickFilter>
         <QuickFilterTrigger
           render={(triggerProps, state) => (
@@ -286,61 +278,140 @@ function CustomToolbar({ settings, onSettingsChange }) {
 export default function TableauBateaux() {
   const [settings, setSettings] = React.useState(getInitialSettings());
   const [openConfig, setOpenConfig] = React.useState(false);
+  const [boats, setBoats] = React.useState([]);
+  const [selectedBoatId, setSelectedBoatId] = React.useState(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState(null);
 
-  const columns = [
-  { field: 'numeroSerie', headerName: 'Numéro de série', flex: 1 },
-  { field: 'modele', headerName: 'Modèle', flex: 1 },
-  { field: 'date', headerName: 'Date', flex: 1 },
-  { field: 'statut', headerName: 'Statut', flex: 1 },
-  {
-    field: 'actions',
-    headerName: '',
-    flex: 1,
-    sortable: false,
-    renderCell: () => (
-      <Button
-        variant="contained"
-        color="primary"
-        size="small"
-        onClick={() => setOpenConfig(true)} // ouvre le modal au clic
-      >
-        Démarrer le test
-      </Button>
-    ),
-  },
-];
+  const fetchBoats = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const data = await authService.getBoats();
+      const rows = data.map((boat, index) => ({
+        id: boat._id,
+        numeroSerie: `BS-${index + 1}`,
+        modele: boat.nom,
+        date: new Date().toISOString().split('T')[0],
+        statut: 'À tester',
+      }));
+      setBoats(rows);
+    } catch (error) {
+      console.error('Erreur récupération bateaux:', error);
+      setError(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchBoats();
+  }, []);
 
   React.useEffect(() => {
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   }, [settings]);
 
+  const columns = [
+    { field: 'numeroSerie', headerName: 'Numéro de série', flex: 1 },
+    { field: 'modele', headerName: 'Modèle', flex: 1 },
+    { field: 'date', headerName: 'Date', flex: 1 },
+    { field: 'statut', headerName: 'Statut', flex: 1 },
+    {
+      field: 'actions',
+      headerName: '',
+      flex: 1,
+      sortable: false,
+      renderCell: (params) => (
+        <Button
+          variant="contained"
+          color="primary"
+          size="small"
+          onClick={() => {
+            setSelectedBoatId(params.row.id); 
+            setOpenConfig(true);
+          }}
+        >
+          Démarrer le test
+        </Button>
+      ),
+    },
+  ];
+
+  if (loading) {
+    return (
+      <Box sx={{ 
+        height: '100vh', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center' 
+      }}>
+        <Typography>Chargement des bateaux...</Typography>
+      </Box>
+    );
+  }
+
   return (
-    <div style={{ height: '100vh', width: '100%' }}>
-      <DataGrid
-        rows={initialRows}
-        columns={columns}
-        slots={{ toolbar: CustomToolbar }}
-        slotProps={{
-          toolbar: {
-            settings,
-            onSettingsChange: setSettings,
-          },
-        }}
-        density={settings.density}
-        showCellVerticalBorder={settings.showCellBorders}
-        showColumnVerticalBorder={settings.showColumnBorders}
-        showToolbar
-        disableRowSelectionOnClick
-        pageSizeOptions={[5, 10, 20]}
-        pageSize={5}
-        style={{ height: '100%' }}
-      />
+    <Box sx={{ 
+      height: '100vh', 
+      width: '100vw',
+      display: 'flex', 
+      flexDirection: 'column', 
+      backgroundColor: '#ffffffff', 
+      margin: 0, 
+      padding: 0,
+      overflow: 'hidden',
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0
+    }}>
+      <SimpleAppBar />
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+        <Box sx={{ px: 3, py: 5 }}>
+          <Typography variant="h5" fontWeight="bold" mb={1}>
+            Tableau des bateaux
+          </Typography>
+          <Typography fontSize={12} color="text.secondary" sx={{ maxWidth: 800 }}>
+            Cette section répertorie les bateaux enregistrés dans le système.  
+            Les techniciens peuvent y consulter les détails de chaque unité, 
+            lancer les tests électriques et générer les rapports nécessaires 
+            avant la validation finale et la livraison.
+          </Typography>
+          
+          {error && (
+            <Alert severity="error" sx={{ mt: 2, maxWidth: 800 }}>
+              {error}
+            </Alert>
+          )}
+        </Box>
+
+        <Box sx={{ flex: 1, px: 3, pb: 3, minHeight: 0, overflow: 'hidden' }}>
+          <DataGrid
+            rows={boats}
+            columns={columns}
+            slots={{ toolbar: CustomToolbar }}
+            slotProps={{ toolbar: { settings, onSettingsChange: setSettings } }}
+            density={settings.density}
+            showCellVerticalBorder={settings.showCellBorders}
+            showColumnVerticalBorder={settings.showColumnBorders}
+            showToolbar
+            disableRowSelectionOnClick
+            pageSizeOptions={[5, 10, 20]}
+            initialState={{ pagination: { paginationModel: { pageSize: 10 } } }}
+            sx={{ height: '100%', width: '100%', backgroundColor: 'white', '& .MuiDataGrid-main': { borderRadius: 1 } }}
+          />
+        </Box>
+      </Box>
 
       <ConfigurationTestModal
         open={openConfig}
         onClose={() => setOpenConfig(false)}
+        boatId={selectedBoatId}
       />
-    </div>
+    </Box>
   );
 }
-

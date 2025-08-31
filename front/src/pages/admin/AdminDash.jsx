@@ -1,100 +1,128 @@
-import * as React from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Box,
   Typography,
-  Toolbar,
-  IconButton,
   Drawer,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   Divider,
-  Tooltip,
   CssBaseline,
-  Snackbar,
-  Alert,
+  Collapse,
+  Badge,
+  Tooltip,
+  IconButton,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
-import { createTheme, ThemeProvider, styled } from '@mui/material/styles';
-import { Routes, Route } from 'react-router-dom';
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import PeopleIcon from '@mui/icons-material/People';
-import LogoutIcon from '@mui/icons-material/Logout';
-import MenuIcon from '@mui/icons-material/Menu';
-import ConfigIcon from '@mui/icons-material/Settings';
-import DocumentScannerIcon from '@mui/icons-material/DocumentScanner';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import {
+  Dashboard as DashboardIcon,
+  People as PeopleIcon,
+  Menu as MenuIcon,
+  Settings as ConfigIcon,
+  DocumentScanner as DocumentScannerIcon,
+  ExpandLess,
+  ExpandMore,
+  ChevronLeft,
+  ChevronRight,
+} from '@mui/icons-material';
 import { AppProvider } from '@toolpad/core/AppProvider';
 import PropTypes from 'prop-types';
+
 import DashboardContent from './DashboardContent';
 import UserManagement from './UserManagement';
 import BoatManagement from './BoatsSettings';
 import PDFHistory from './PdfHist';
+import SimpleAppBar from '../layouts/AppBar';
+
+const DRAWER_WIDTH_EXPANDED = 280;
+const DRAWER_WIDTH_COLLAPSED = 72;
+const DRAWER_TRANSITION_DURATION = 225;
 
 const authService = {
   signOut: async () => {
-    localStorage.removeItem('token');
+    const token = localStorage.getItem('token');
+    
     try {
-      const response = await fetch('http://localhost:5000/api/logout', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!response.ok) {
-        throw new Error('Backend logout failed');
+      localStorage.removeItem('token');
+
+      if (token) {
+        const response = await fetch('http://localhost:5000/api/logout', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+        });
+        
+        if (!response.ok && response.status !== 401) {
+          console.warn('Backend logout failed, but client logout successful');
+        }
       }
     } catch (error) {
-      console.warn('Backend logout failed, proceeding with client-side logout:', error);
+      console.warn('Network error during logout, client logout completed:', error.message);
     }
   },
 };
 
-const drawerWidthExpanded = 280;
-const drawerWidthCollapsed = 72;
-
-const LogoTypography = styled(Typography)(({ theme }) => ({
-  fontWeight: 900,
-  fontSize: '1.6rem',
-  letterSpacing: '0.15em',
-  userSelect: 'none',
-  color: theme.palette.primary.main,
-  fontFamily: "'Montserrat', 'Roboto', sans-serif",
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-}));
-
-const NAVIGATION = [
+const NAVIGATION_GROUPS = [
   {
-    segment: '/admin/dashboard',
-    title: 'Tableau de bord',
-    icon: <DashboardIcon />,
+    title: 'Principal',
+    items: [
+      {
+        segment: '/admin/dashboard',
+        title: 'Tableau de bord',
+        icon: <DashboardIcon />,
+        description: 'Vue d\'ensemble des activités',
+      },
+    ],
   },
   {
-    segment: '/admin/users',
-    title: 'Utilisateurs',
-    icon: <PeopleIcon />,
+    title: 'Gestion',
+    items: [
+      {
+        segment: '/admin/users',
+        title: 'Utilisateurs',
+        icon: <PeopleIcon />,
+        description: 'Gestion des comptes utilisateurs',
+        badge: 'new',
+      },
+      {
+        segment: '/admin/config',
+        title: 'Types de bateaux',
+        icon: <ConfigIcon />,
+        description: 'Configuration des modèles',
+      },
+    ],
   },
   {
-    segment: '/admin/config',
-    title: 'Types de bateaux',
-    icon: <ConfigIcon />,
+    title: 'Historique',
+    items: [
+      {
+        segment: '/admin/pdfs',
+        title: 'Historique des Tests',
+        icon: <DocumentScannerIcon />,
+        description: 'Consulter les rapports générés',
+      },
+    ],
   },
-  {
-    segment: '/admin/pdfs',
-    title: 'Historique des Tests',
-    icon: <DocumentScannerIcon />,
-  },
-
 ];
 
-const lightTheme = createTheme({
+const NAVIGATION = NAVIGATION_GROUPS.flatMap(group => group.items);
+
+const createCustomTheme = () => createTheme({
   palette: {
     mode: 'light',
     primary: {
       main: '#1976d2',
+      light: '#42a5f5',
+      dark: '#1565c0',
+    },
+    secondary: {
+      main: '#dc004e',
     },
     background: {
       default: '#fafafa',
@@ -102,197 +130,312 @@ const lightTheme = createTheme({
     },
     text: {
       primary: '#212121',
-      secondary: '#555555',
+      secondary: '#666666',
     },
+    divider: 'rgba(0, 0, 0, 0.08)',
   },
   typography: {
-    fontFamily: '"Montserrat", "Roboto", "Helvetica", "Arial", sans-serif',
+    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
     h6: {
-      fontWeight: 700,
-      letterSpacing: '0.1em',
+      fontWeight: 600,
+      letterSpacing: '0.02em',
+    },
+    body2: {
+      fontSize: '0.875rem',
+      lineHeight: 1.43,
     },
   },
   shape: {
-    borderRadius: 8,
+    borderRadius: 12,
   },
   components: {
+    MuiDrawer: {
+      styleOverrides: {
+        paper: {
+          transition: 'width 225ms cubic-bezier(0.4, 0, 0.6, 1) 0ms',
+          overflowX: 'hidden',
+        },
+      },
+    },
     MuiListItemButton: {
       styleOverrides: {
         root: {
-          borderRadius: 6,
-          margin: '6px 12px',
+          borderRadius: 8,
+          margin: '4px 8px',
+          transition: 'background-color 0.2s ease',
           '&.Mui-selected': {
-            backgroundColor: '#e3f2fd',
+            backgroundColor: 'rgba(25, 118, 210, 0.08)',
             color: '#1976d2',
+            fontWeight: 600,
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              left: 0,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: 4,
+              height: '60%',
+              backgroundColor: '#1976d2',
+              borderRadius: '0 2px 2px 0',
+            },
             '& .MuiListItemIcon-root': {
               color: '#1976d2',
             },
           },
           '&:hover': {
-            backgroundColor: '#f5f5f5',
+            backgroundColor: 'rgba(0, 0, 0, 0.04)',
           },
         },
       },
     },
-  },
-  breakpoints: {
-    values: {
-      xs: 0,
-      sm: 600,
-      md: 900,
-      lg: 1200,
-      xl: 1536,
+    MuiListItemIcon: {
+      styleOverrides: {
+        root: {
+          minWidth: 40,
+          color: '#666666',
+        },
+      },
     },
   },
 });
 
-function CustomToolbar({ authentication }) {
-  const navigate = useNavigate();
-  const [error, setError] = React.useState(null);
+const useDrawerState = () => {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState({});
 
-  const handleLogout = async () => {
-    try {
-      const signOutFn = authentication?.signOut || authService.signOut;
-      await signOutFn();
-      navigate('/');
-    } catch (error) {
-      console.error('Logout failed:', error);
-      setError('Failed to sign out. Please try again.');
+  const handleMobileToggle = useCallback(() => {
+    setMobileOpen(prev => !prev);
+  }, []);
+
+  const handleCollapseToggle = useCallback(() => {
+    if (!isMobile) {
+      setCollapsed(prev => !prev);
     }
-  };
+  }, [isMobile]);
 
-  return (
-    <>
-      <Toolbar
+  const handleGroupToggle = useCallback((groupTitle) => {
+    setExpandedGroups(prev => ({
+      ...prev,
+      [groupTitle]: !prev[groupTitle],
+    }));
+  }, []);
+
+  return {
+    isMobile,
+    mobileOpen,
+    collapsed,
+    expandedGroups,
+    handleMobileToggle,
+    handleCollapseToggle,
+    handleGroupToggle,
+  };
+};
+
+const NavigationItem = ({ item, isSelected, onClick, collapsed }) => {
+  const content = (
+    <ListItemButton
+      selected={isSelected}
+      onClick={onClick}
+      sx={{
+        px: collapsed ? 1.5 : 2,
+        py: 1.2,
+        justifyContent: collapsed ? 'center' : 'flex-start',
+        position: 'relative',
+        minHeight: 48,
+      }}
+    >
+      <ListItemIcon
         sx={{
-          bgcolor: 'background.paper',
-          color: 'text.primary',
-          display: 'flex',
-          justifyContent: 'space-between',
-          px: { xs: 1, sm: 3 },
-          minHeight: 64,
-          borderBottom: '1px solid #e0e0e0',
+          minWidth: collapsed ? 0 : 40,
+          mr: collapsed ? 0 : 1.5,
+          justifyContent: 'center',
         }}
       >
-        <LogoTypography variant="h6" noWrap component="div" title="Zodiac Dashboard">
-          Zodiac
-        </LogoTypography>
-        <Tooltip title="Sign out">
-          <IconButton
-            color="inherit"
-            onClick={handleLogout}
-            aria-label="sign out"
-            size="large"
+        {item.badge ? (
+          <Badge
+            badgeContent={item.badge}
+            color="secondary"
+            variant="dot"
+            sx={{
+              '& .MuiBadge-badge': {
+                right: -2,
+                top: 2,
+              },
+            }}
           >
-            <LogoutIcon fontSize="inherit" />
-          </IconButton>
-        </Tooltip>
-      </Toolbar>
-      <Snackbar
-        open={!!error}
-        autoHideDuration={6000}
-        onClose={() => setError(null)}
-      >
-        <Alert severity="error" onClose={() => setError(null)}>
-          {error}
-        </Alert>
-      </Snackbar>
-    </>
+            {item.icon}
+          </Badge>
+        ) : (
+          item.icon
+        )}
+      </ListItemIcon>
+      {!collapsed && (
+        <ListItemText
+          primary={item.title}
+          secondary={item.description}
+          primaryTypographyProps={{
+            fontWeight: isSelected ? 600 : 500,
+            fontSize: '0.95rem',
+          }}
+          secondaryTypographyProps={{
+            fontSize: '0.75rem',
+            sx: { mt: 0.25 },
+          }}
+        />
+      )}
+    </ListItemButton>
   );
-}
 
-CustomToolbar.propTypes = {
-  authentication: PropTypes.shape({
-    signOut: PropTypes.func,
-  }),
+  return collapsed ? (
+    <Tooltip title={item.title} placement="right" arrow>
+      {content}
+    </Tooltip>
+  ) : (
+    content
+  );
+};
+
+const NavigationGroup = ({ group, currentPath, navigate, collapsed, expanded, onToggle }) => {
+  if (collapsed) {
+    return (
+      <>
+        {group.items.map((item) => (
+          <NavigationItem
+            key={item.segment}
+            item={item}
+            isSelected={currentPath === item.segment}
+            onClick={() => navigate(item.segment)}
+            collapsed={collapsed}
+          />
+        ))}
+        <Divider sx={{ my: 1, mx: 2 }} />
+      </>
+    );
+  }
+
+  return (
+    <Box sx={{ mb: 1 }}>
+      <ListItemButton
+        onClick={() => onToggle(group.title)}
+        sx={{
+          px: 2,
+          py: 1,
+          mx: 1,
+          borderRadius: 1,
+          backgroundColor: 'rgba(0, 0, 0, 0.02)',
+        }}
+      >
+        <ListItemText
+          primary={group.title}
+          primaryTypographyProps={{
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            color: 'text.secondary',
+          }}
+        />
+        {expanded ? <ExpandLess /> : <ExpandMore />}
+      </ListItemButton>
+      <Collapse in={expanded} timeout="auto" unmountOnExit>
+        <List disablePadding>
+          {group.items.map((item) => (
+            <NavigationItem
+              key={item.segment}
+              item={item}
+              isSelected={currentPath === item.segment}
+              onClick={() => navigate(item.segment)}
+              collapsed={false}
+            />
+          ))}
+        </List>
+      </Collapse>
+    </Box>
+  );
 };
 
 const DashboardLayoutAccount = ({ session, authentication = authService }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [drawerCollapsed, setDrawerCollapsed] = React.useState(false);
+  const theme = useMemo(() => createCustomTheme(), []);
+  
+  const {
+    isMobile,
+    mobileOpen,
+    collapsed,
+    expandedGroups,
+    handleMobileToggle,
+    handleCollapseToggle,
+    handleGroupToggle,
+  } = useDrawerState();
 
-  const handleDrawerToggle = () => setMobileOpen((prev) => !prev);
-  const handleDrawerCollapseToggle = () => setDrawerCollapsed((prev) => !prev);
-
-  const router = {
+  const router = useMemo(() => ({
     pathname: location.pathname,
     goto: (path) => navigate(path),
-  };
+  }), [location.pathname, navigate]);
 
-  const drawer = (
+  const drawerWidth = collapsed ? DRAWER_WIDTH_COLLAPSED : DRAWER_WIDTH_EXPANDED;
+
+  const drawerContent = (
     <Box
       sx={{
         height: '100%',
-        bgcolor: 'background.paper',
         display: 'flex',
         flexDirection: 'column',
+        bgcolor: 'background.paper',
       }}
     >
-      <Toolbar
+      <Box
         sx={{
-          px: 3,
-          mb: 1,
+          px: collapsed ? 1 : 3,
+          py: 2,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: drawerCollapsed ? 'center' : 'space-between',
-          color: 'primary.main',
-          minHeight: 64,
+          justifyContent: collapsed ? 'center' : 'space-between',
+          height: 64, 
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          flexShrink: 0, 
         }}
       >
-        {!drawerCollapsed && (
-          <Typography variant="h6" fontWeight="bold" noWrap>
-            Zodiac Menu
-          </Typography>
+        {!collapsed && (
+          <Box>
+            <Typography variant="h6" fontWeight="bold" color="primary.main">
+              Zodiac Admin
+            </Typography>
+          </Box>
         )}
         <IconButton
-          onClick={handleDrawerCollapseToggle}
+          onClick={handleCollapseToggle}
           size="small"
-          aria-label={drawerCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          sx={{ color: 'primary.main' }}
+          sx={{
+            color: 'text.secondary',
+            transition: 'transform 0.2s',
+            transform: collapsed ? 'rotate(180deg)' : 'none',
+          }}
         >
-          {drawerCollapsed ? <MenuIcon /> : <MenuIcon sx={{ transform: 'rotate(180deg)' }} />}
+          {collapsed ? <ChevronRight /> : <ChevronLeft />}
         </IconButton>
-      </Toolbar>
-      <Divider />
-      <List sx={{ flexGrow: 1 }}>
-        {NAVIGATION.map(({ segment, title, icon }) => (
-          <ListItemButton
-            key={segment}
-            selected={location.pathname === segment}
-            onClick={() => {
-              navigate(segment);
-              setMobileOpen(false);
-            }}
-            sx={{
-              px: drawerCollapsed ? 1.5 : 3,
-              py: 1.5,
-              justifyContent: drawerCollapsed ? 'center' : 'flex-start',
-            }}
-          >
-            <ListItemIcon
-              sx={{
-                minWidth: 0,
-                mr: drawerCollapsed ? 0 : 2,
-                justifyContent: 'center',
-                color: location.pathname === segment ? 'primary.main' : 'inherit',
-              }}
-            >
-              {icon}
-            </ListItemIcon>
-            {!drawerCollapsed && (
-              <ListItemText
-                primary={title}
-                primaryTypographyProps={{
-                  fontWeight: location.pathname === segment ? 600 : 400,
-                  fontSize: '1rem',
-                }}
-              />
-            )}
-          </ListItemButton>
-        ))}
-      </List>
+      </Box>
+
+      <Box sx={{ flexGrow: 1, py: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+        <List disablePadding>
+          {NAVIGATION_GROUPS.map((group) => (
+            <NavigationGroup
+              key={group.title}
+              group={group}
+              currentPath={location.pathname}
+              navigate={navigate}
+              collapsed={collapsed}
+              expanded={expandedGroups[group.title] ?? true}
+              onToggle={handleGroupToggle}
+            />
+          ))}
+        </List>
+      </Box>
     </Box>
   );
 
@@ -302,43 +445,46 @@ const DashboardLayoutAccount = ({ session, authentication = authService }) => {
       authentication={authentication}
       navigation={NAVIGATION}
       router={router}
-      theme={lightTheme}
+      theme={theme}
     >
-      <ThemeProvider theme={lightTheme}>
+      <ThemeProvider theme={theme}>
         <Box sx={{ display: 'flex', height: '100vh', bgcolor: 'background.default' }}>
           <CssBaseline />
+
           <Drawer
             variant="permanent"
             sx={{
-              width: drawerCollapsed ? drawerWidthCollapsed : drawerWidthExpanded,
+              display: { xs: 'none', md: 'block' },
+              width: drawerWidth,
               flexShrink: 0,
               [`& .MuiDrawer-paper`]: {
-                width: drawerCollapsed ? drawerWidthCollapsed : drawerWidthExpanded,
+                width: drawerWidth,
                 boxSizing: 'border-box',
-                bgcolor: 'background.paper',
-                borderRight: '1px solid #ddd',
+                borderRight: '1px solid',
+                borderColor: 'divider',
+                transition: `width ${DRAWER_TRANSITION_DURATION}ms cubic-bezier(0.4, 0, 0.6, 1) 0ms`,
               },
-              display: { xs: 'none', sm: 'block' },
             }}
           >
-            {drawer}
+            {drawerContent}
           </Drawer>
+
           <Drawer
             variant="temporary"
             open={mobileOpen}
-            onClose={handleDrawerToggle}
+            onClose={handleMobileToggle}
             ModalProps={{ keepMounted: true }}
             sx={{
-              display: { xs: 'block', sm: 'none' },
+              display: { xs: 'block', md: 'none' },
               [`& .MuiDrawer-paper`]: {
-                width: drawerWidthExpanded,
+                width: DRAWER_WIDTH_EXPANDED,
                 boxSizing: 'border-box',
-                bgcolor: 'background.paper',
               },
             }}
           >
-            {drawer}
+            {drawerContent}
           </Drawer>
+
           <Box
             component="main"
             sx={{
@@ -346,17 +492,31 @@ const DashboardLayoutAccount = ({ session, authentication = authService }) => {
               display: 'flex',
               flexDirection: 'column',
               height: '100vh',
-              overflow: 'auto',
+              overflow: 'hidden',
+              transition: theme.transitions.create(['margin'], {
+                easing: theme.transitions.easing.sharp,
+                duration: DRAWER_TRANSITION_DURATION,
+              }),
             }}
           >
-            <CustomToolbar authentication={authentication} />
-            <Routes>
-              <Route path="dashboard" element={<DashboardContent />} />
-              <Route path="users" element={<UserManagement />} />
-              <Route path="config" element={<BoatManagement />} />
-              <Route path="pdfs" element={<PDFHistory />} />
-              <Route index element={<DashboardContent />} />
-            </Routes>
+            <SimpleAppBar onMenuClick={handleMobileToggle} />
+            
+            <Box
+              sx={{
+                flexGrow: 1,
+                overflow: 'auto',
+                p: { xs: 2, sm: 3 },
+                bgcolor: 'background.default',
+              }}
+            >
+              <Routes>
+                <Route path="dashboard" element={<DashboardContent />} />
+                <Route path="users" element={<UserManagement />} />
+                <Route path="config" element={<BoatManagement />} />
+                <Route path="pdfs" element={<PDFHistory />} />
+                <Route index element={<DashboardContent />} />
+              </Routes>
+            </Box>
           </Box>
         </Box>
       </ThemeProvider>
@@ -367,7 +527,7 @@ const DashboardLayoutAccount = ({ session, authentication = authService }) => {
 DashboardLayoutAccount.propTypes = {
   session: PropTypes.object,
   authentication: PropTypes.shape({
-    signOut: PropTypes.func,
+    signOut: PropTypes.func.isRequired,
   }),
 };
 

@@ -5,6 +5,7 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true },
   motDePasse: { type: String, required: true },
   role: { type: String, enum: ["admin", "employe"], default: "employe" },
+  service: { type: String, required: function() { return this.role === "employe"; } } 
 }, { timestamps: true });
 
 module.exports = mongoose.model("User", userSchema);

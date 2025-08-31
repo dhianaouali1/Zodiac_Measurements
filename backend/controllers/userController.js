@@ -1,4 +1,5 @@
-const Employe = require("../models/Employe");
+const Employe = require("../models/User");
+const bcrypt = require("bcrypt");
 
 exports.addUser = async (req, res) => {
   const { nom, prenom, email, motDePasse, service } = req.body;
@@ -10,12 +11,14 @@ exports.addUser = async (req, res) => {
     if (existingUser) {
       return res.status(400).json({ message: "Email déjà utilisé." });
     }
+    const hashedPassword = await bcrypt.hash(motDePasse, 10);
     const newUser = new Employe({
       nom,
       prenom,
       email,
-      motDePasse,
+      motDePasse: hashedPassword,
       service,
+      role: "employe"
     });
     await newUser.save();
     res.status(201).json({ message: "Utilisateur ajouté avec succès.", user: newUser });
@@ -27,7 +30,7 @@ exports.addUser = async (req, res) => {
 
 exports.getAllUsers = async (req, res) => {
   try {
-    const users = await Employe.find();
+    const users = await Employe.find({ role: "employe" });
     res.status(200).json(users);
   } catch (error) {
     console.error("Erreur récupération users:", error);

@@ -46,12 +46,12 @@ exports.logout = async (req, res) => {
 
 exports.getSession = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('nom email role');
+    if (!req.user) {
+      return res.status(401).json({ message: "Utilisateur non authentifié." });
+    }
+    const user = await User.findById(req.user._id).select('nom email role');
     if (!user) {
       return res.status(404).json({ message: "Utilisateur non trouvé." });
-    }
-    if (user.role !== 'admin') {
-      return res.status(403).json({ message: "Accès admin requis." });
     }
     res.json({
       id: user._id,
